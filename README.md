@@ -16,17 +16,17 @@ Community adaptation of [Hallflame by Roy](https://github.com/royprateek88-hash/
 
 **Windows 11 x64 — [releases](https://github.com/MIIRAAKK/hallflame-community/releases/tag/v0.2.0-community.1).** The project is free to download. Cloud model providers have their own account requirements, fees and quotas.
 
-**[Download Hallflame-Community-Windows-x64.zip (61 MiB)](https://github.com/MIIRAAKK/hallflame-community/releases/download/v0.2.0-community.1/Hallflame-Community-Windows-x64.zip)**
+**[Download Hallflame for Windows — English (61 MiB)](https://github.com/MIIRAAKK/hallflame-community/releases/download/v0.2.0-community.1/Hallflame-Community-Windows-x64-EN.zip)**
 
 1. Extract the entire ZIP into a folder.
 2. Double-click `Hallflame.exe`. Python and Node.js are included; the first launch installs public dependencies from PyPI/npm and requires internet.
 3. Set up your own Gemini key and eligible ChatGPT sign-in in Settings.
 
-SHA-256: `b9877facd1d5b355a1db336def7e6c11942d1989d28a2689c476d0c2171f11a7`. The archive passed Kaspersky scanning (5,188 objects, zero detections), bundled runtime/GUI/bridge checks passed; a clean remote PyPI download timed out on the test connection. Retry the first setup if needed. The launcher is unsigned, and this is a preview. Do not bypass security warnings.
+SHA-256: `86f33f2118dd30cacf4b6375169846dec634dd7666dd98a4ac84a6539aa35ba`. The earlier Russian archive passed Kaspersky scanning (5,188 objects, zero detections); the English build uses unchanged runtime executables, and portable GUI/bridge checks passed; a clean remote PyPI download timed out on the test connection. Retry the first setup if needed. The launcher is unsigned, and this is a preview. Do not bypass security warnings.
 
 **Русский:** скачай Windows ZIP, распакуй всё содержимое и запусти Hallflame.exe. При первом запуске нужен интернет, вручную Python и Node.js устанавливать не надо.
 
-The release also contains source code. The public control centre, memory window and default guidance are in English. Russian voice commands remain supported.
+The release also contains source code and the [earlier Russian-interface Windows build](https://github.com/MIIRAAKK/hallflame-community/releases/download/v0.2.0-community.1/Hallflame-Community-Windows-x64.zip). The public control centre, memory window and default guidance are in English. Russian voice commands remain supported.
 
 ## Meet Hallflame
 
