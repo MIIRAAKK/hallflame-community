@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {EventEmitter} from 'node:events';
+import {GuiController} from './gui-controller.mjs';
+const events=[],writes=[];let closed=false;
+const acct={getSession:async()=>({status:'connected',sharing:true}),cancelSignIn(){},disconnect:async()=>{},signIn:async()=>{}};
+const child=new EventEmitter();child.stdin=new EventEmitter();child.stdin.writable=true;child.stdin.write=x=>writes.push(x);child.stdin.end=()=>{closed=true;child.stdin.writable=false;queueMicrotask(()=>child.emit('exit',0));};
+const c=new GuiController({account:acct,fetchModels:async()=>[{slug:'gpt-6-luna',displayName:'Luna'},{slug:'gpt-image-1',displayName:'No'}],otherRunning:()=>false,openBridge:async()=>({address:()=>({port:12345}),close(){},closeAllConnections(){}}),spawnBeta:()=>child,emit:e=>events.push(e)});
+await c.dispatch({command:'refresh'});assert.deepEqual(c.models,[{slug:'gpt-6-luna',label:'Luna'}]);
+await c.dispatch({command:'start',model:'gpt-image-1'});assert(!c.running);
+await c.dispatch({command:'start',model:'gpt-6-luna'});await new Promise(r=>setImmediate(r));assert(c.running);assert.match(writes[0],/^[a-f0-9]{64}\n$/);
+await c.dispatch({command:'text',text:'open Blender'});assert.deepEqual(JSON.parse(writes[1]),{command:'text',text:'open Blender'});
+await c.dispatch({command:'mute',muted:true});assert.deepEqual(JSON.parse(writes[2]),{command:'mute',muted:true});
+await c.dispatch({command:'stop_task'});assert.deepEqual(JSON.parse(writes[3]),{command:'stop_task'});
+await c.dispatch({command:'exec',args:'whoami'});assert.equal(writes.length,4);
+await c.dispatch({command:'text',text:'x'.repeat(2001)});assert.equal(writes.length,4);
+await c.dispatch({command:'stop'});await c.runPromise;assert(closed&&!c.running);assert(!JSON.stringify(events).includes(writes[0].trim()));
+console.log('PASS GUI: authorized model list, one session, private text/mute/stop, no arbitrary command or credential leak.');

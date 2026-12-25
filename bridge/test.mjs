@@ -1,0 +1,27 @@
+import assert from "node:assert/strict";
+import {toResponseRequest,fromCompletedResponse,plannerResponse} from "./dist/planner.js";
+const f=name=>({type:"function",function:{name,description:name,parameters:{type:"object",properties:name==="click"?{element_id:{type:"integer"}}:{},required:[]}}});
+const model="gpt-6-luna";
+const req={model,messages:[{role:"system",content:"Operate only as requested."},{role:"user",content:[{type:"text",text:"Click the test button"},{type:"image_url",image_url:{url:"data:image/jpeg;base64,AA=="}}]}],tools:[f("click"),f("ask_user"),f("done")]};
+const body=toResponseRequest(model,req);
+assert.equal(body.store,false);assert.equal(body.stream,true);assert.equal(body.tools[0].type,"namespace");assert.equal(body.input[0].content[1].type,"input_image");
+const response={status:"completed",output:[{type:"function_call",name:"click",namespace:"hallflame",call_id:"call_1",arguments:'{"element_id":1}'}]};
+const result=fromCompletedResponse(response,body);
+assert.equal(result.choices[0].message.tool_calls[0].function.name,"click");
+const multi={...req,messages:[...req.messages,result.choices[0].message,{role:"tool",tool_call_id:"call_1",content:"ok"},{role:"user",content:"Fresh screenshot"}]};
+assert.equal(toResponseRequest(model,multi).input[2].type,"function_call_output");
+assert.throws(()=>fromCompletedResponse({...response,output:[{...response.output[0],name:"exec"}]},body));
+assert.throws(()=>toResponseRequest(model,{...req,tools:[...req.tools,f("exec")]}));
+assert.throws(()=>fromCompletedResponse({...response,status:"incomplete"},body));
+let called=false;globalThis.fetch=async(url,opts)=>{called=true;assert.equal(url,"https://api.openai.com/v1/responses");assert.equal(opts.redirect,"error");const b=JSON.parse(opts.body);assert.equal(b.store,false);return new Response("data: "+JSON.stringify({type:"response.completed",response})+"\n\n",{status:200,headers:{"Content-Type":"text/event-stream"}})};
+const x=await plannerResponse("test-not-real",{model,request:req},new AbortController().signal);assert(called);assert.equal(x.choices[0].message.tool_calls.length,1);
+globalThis.fetch=async()=>new Response("data: "+JSON.stringify({type:"response.output_item.added",item:response.output[0]})+"\n\n",{status:200,headers:{"Content-Type":"text/event-stream"}});
+await assert.rejects(plannerResponse("test-not-real",{model,request:req},new AbortController().signal));
+console.log("PASS: screenshot + namespace + completed calls + multi-step history + unknown tool rejection + stream incomplete rejection.");
+
+assert.throws(()=>toResponseRequest(model,{...multi,messages:multi.messages.slice(0,3)}));
+assert.throws(()=>toResponseRequest(model,{...multi,messages:[...multi.messages,multi.messages[3]]}));
+assert.throws(()=>fromCompletedResponse({...response,output:[{...response.output[0],arguments:'{"element_id":"wrong"}'}]},body));
+globalThis.fetch=async()=>new Response("{}",{status:429});
+await assert.rejects(plannerResponse("local-test",{model,request:req},new AbortController().signal),e=>e.code==="usage_limit");
+console.log("PASS: incomplete/duplicate outputs, malformed arguments and usage limits.");

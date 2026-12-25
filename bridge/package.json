@@ -1,0 +1,16 @@
+{
+  "type": "module",
+  "version": "0.1.0",
+  "dependencies": {
+    "openai": "7.21.0",
+    "proper-lockfile": "4.1.2",
+    "jose": "6.2.12"
+  },
+  "private": true,
+  "name": "hallflame-chatgpt-local",
+  "devDependencies": {
+    "@types/node": "24.13.5",
+    "typescript": "7.0.2",
+    "@types/proper-lockfile": "4.1.4"
+  }
+}

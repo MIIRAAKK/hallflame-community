@@ -1,0 +1,512 @@
+"""Planner model adapters. One neutral conversation format, several providers.
+
+- gemini:  Google Gemini (default; retries + falls back across models when busy)
+- claude:  Anthropic Claude (Messages API, custom tools)
+- openai:  OpenAI or any OpenAI-compatible server, e.g. Ollama (base_url http://localhost:11434/v1)
+"""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import copy
+import json
+import logging
+import os
+import time
+import uuid
+from dataclasses import dataclass, field
+from typing import Any, Protocol
+
+from hallflame.agent.tools import GUIDE_PLANNER_PROMPT, GUIDE_PROMPT, PLANNER_DECLARATIONS, PLANNER_PROMPT
+
+log = logging.getLogger(__name__)
+
+REQUEST_TIMEOUT = 15  # seconds per model call; then fall back
+COOLDOWN = 120        # skip a busy/slow model for this long
+QUOTA_COOLDOWN = 900  # ...and a model whose quota is used up (429) for this long
+
+
+@dataclass
+class ToolCall:
+    id: str
+    name: str
+    args: dict
+
+
+@dataclass
+class Turn:
+    role: str                                   # "user" | "model"
+    text: str = ""
+    image: bytes | None = None                  # JPEG screenshot (user turns)
+    tool_results: list[tuple[ToolCall, str]] = field(default_factory=list)  # answers to the previous model turn
+    tool_calls: list[ToolCall] = field(default_factory=list)                # model turns
+    raw: Any = None                             # provider-native model turn (keeps thinking signatures)
+    lookup_only: bool = False
+
+
+class Backend(Protocol):
+    name: str
+
+    async def next_actions(self, history: list[Turn]) -> Turn: ...
+
+
+def json_schema(gemini_schema: dict) -> dict:
+    """Gemini-style schema ("OBJECT", "STRING") → standard JSON Schema."""
+    s = copy.deepcopy(gemini_schema)
+
+    def fix(node):
+        if isinstance(node, dict):
+            if isinstance(node.get("type"), str):
+                node["type"] = node["type"].lower()
+            for v in node.values():
+                fix(v)
+        elif isinstance(node, list):
+            for v in node:
+                fix(v)
+
+    fix(s)
+    return s
+
+
+# ---------------------------------------------------------------- Gemini
+
+class GeminiBackend:
+    def __init__(self, api_key: str, model: str, fallbacks: tuple[str, ...] = (), thinking: str = "low", *, reserve: bool = False):
+        from google import genai
+        from google.genai import types
+
+        self.name = f"gemini:{model}"
+        self.types = types
+        self.reserve = reserve
+        self.models = [model, *[m for m in fallbacks if m and m != model]]
+        self._cooldown: dict[str, float] = {}
+        # SDK-level retries hide long waits; we retry/fall back ourselves.
+        self.client = genai.Client(api_key=api_key, http_options=types.HttpOptions(
+            retry_options=types.HttpRetryOptions(attempts=1)))
+        self.config = types.GenerateContentConfig(
+            system_instruction=PLANNER_PROMPT,
+            tools=[types.Tool(function_declarations=PLANNER_DECLARATIONS)],
+            tool_config=types.ToolConfig(function_calling_config=types.FunctionCallingConfig(mode="ANY")),
+            automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
+            temperature=0.2,
+            # "low" thinking made gemini-3.5-flash-lite plan whole sequences in one reply (~1.2 s) instead of
+            # one action per reply — fewer round trips is the biggest speed win.
+            thinking_config=types.ThinkingConfig(thinking_level=thinking) if thinking else None,
+        )
+
+    def _contents(self, history: list[Turn]):
+        t = self.types
+        out = []
+        for turn in history:
+            if turn.role == "model":
+                out.append(turn.raw)
+                continue
+            parts = [t.Part.from_function_response(name=c.name, response={"result": r})
+                     for c, r in turn.tool_results]
+            if turn.text:
+                parts.append(t.Part(text=turn.text))
+            if turn.image:
+                parts.append(t.Part.from_bytes(data=turn.image, mime_type="image/jpeg"))
+            out.append(t.Content(role="user", parts=parts))
+        return out
+
+    async def next_actions(self, history: list[Turn]) -> Turn:
+        """Ask the planner, falling back through the models. When every model is briefly overloaded (503/500/
+        504/timeouts, which Google says are usually temporary spikes), wait and go round again instead of failing
+        the task; quota errors (429) are not retried."""
+        contents = self._contents(history)
+        config = self.config
+        if getattr(self, "reserve", False):
+            if self._cooldown.get(self.models[0], 0) > time.monotonic():
+                raise PlanError("Gemini quota or service temporarily unavailable. Try again later.")
+            if history and history[-1].text.startswith(GUIDE_PROMPT):
+                config = copy.deepcopy(self.config)
+                config.system_instruction = GUIDE_PLANNER_PROMPT
+                names = {"highlight", "point_at", "clear_drawings", "wait_for_user", "done", "ask_user"}
+                config.tools = [self.types.Tool(function_declarations=[
+                    d for d in PLANNER_DECLARATIONS if d["name"] in names])]
+        for wait in (*BUSY_RETRY_WAITS, None):
+            try:
+                return await self._round(contents, config)
+            except _AllBusy as exc:
+                if wait is None or not exc.transient:
+                    raise RuntimeError(f"all planner models are busy right now ({exc.last})") from None
+                log.warning("all planner models busy; retrying in %.1fs", wait)
+                await asyncio.sleep(wait)
+                now = time.monotonic()  # transient cooldowns are pointless now: try every model again
+                for m, until in list(self._cooldown.items()):
+                    if until - now <= COOLDOWN:
+                        self._cooldown.pop(m)
+        raise AssertionError("unreachable")
+
+    async def _round(self, contents, config=None) -> Turn:
+        from google.genai import errors
+
+        last: Exception | None = None
+        transient = False
+        now = time.monotonic()
+        candidates = [m for m in self.models if self._cooldown.get(m, 0) <= now] or self.models[-1:]
+        for model in candidates:
+            for attempt in range(2 if model == candidates[-1] else 1):
+                try:
+                    resp = await asyncio.wait_for(self.client.aio.models.generate_content(
+                        model=model, contents=contents, config=config if config is not None else self.config), timeout=REQUEST_TIMEOUT)
+                except asyncio.TimeoutError as exc:
+                    last, transient = exc, True
+                    self._cooldown[model] = time.monotonic() + COOLDOWN
+                    log.warning("planner %s timed out", model)
+                    continue
+                except errors.APIError as exc:
+                    last = exc
+                    if exc.code == 404:
+                        log.warning("planner model %s unavailable, skipping", model)
+                        self._cooldown[model] = time.monotonic() + 24 * 3600
+                        break
+                    if exc.code not in (429, 500, 503, 504):
+                        raise
+                    # 429 = quota used up: that won't fix itself in seconds, so skip the model for longer
+                    transient = transient or exc.code != 429
+                    self._cooldown[model] = time.monotonic() + (QUOTA_COOLDOWN if exc.code == 429 else COOLDOWN)
+                    log.warning("planner %s busy (%s)", model, exc.code)
+                    if exc.code == 429 and getattr(self, "reserve", False):
+                        raise PlanError("Gemini quota reached. Try again after its quota resets.") from None
+                    continue
+                if model != self.models[0]:
+                    log.info("planner used fallback model %s", model)
+                cand = resp.candidates[0] if resp.candidates else None
+                if cand is None or cand.content is None:
+                    return Turn(role="model", raw=self.types.Content(role="model", parts=[self.types.Part(text="")]))
+                calls = [ToolCall(p.function_call.id or uuid.uuid4().hex, p.function_call.name,
+                                  dict(p.function_call.args or {}))
+                         for p in cand.content.parts or [] if p.function_call]
+                return Turn(role="model", tool_calls=calls, raw=cand.content)
+        raise _AllBusy(last, transient)
+
+
+class _AllBusy(Exception):
+    def __init__(self, last: Exception | None, transient: bool):
+        super().__init__(str(last))
+        self.last, self.transient = last, transient
+
+
+BUSY_RETRY_WAITS = (1.5, 4.0)  # seconds between full rounds when every model is overloaded
+
+
+# ---------------------------------------------------------------- Claude
+
+class ClaudeBackend:
+    def __init__(self, model: str = "claude-opus-5-5", api_key: str | None = None, effort: str = "low"):
+        import anthropic
+
+        self.name = f"claude:{model}"
+        self.model = model
+        self.effort = effort
+        self.client = anthropic.AsyncAnthropic(api_key=api_key) if api_key else anthropic.AsyncAnthropic()
+        self.tools = [{"name": d["name"], "description": d["description"],
+                       "input_schema": json_schema(d["parameters"])} for d in PLANNER_DECLARATIONS]
+
+    def _messages(self, history: list[Turn]) -> list[dict]:
+        msgs: list[dict] = []
+        for turn in history:
+            if turn.role == "model":
+                msgs.append({"role": "assistant", "content": turn.raw})
+                continue
+            content: list[dict] = [{"type": "tool_result", "tool_use_id": c.id, "content": r}
+                                   for c, r in turn.tool_results]
+            if turn.image:
+                content.append({"type": "image", "source": {
+                    "type": "base64", "media_type": "image/jpeg",
+                    "data": base64.b64encode(turn.image).decode()}})
+            if turn.text:
+                content.append({"type": "text", "text": turn.text})
+            msgs.append({"role": "user", "content": content})
+        return msgs
+
+    async def next_actions(self, history: list[Turn]) -> Turn:
+        resp = await self.client.beta.messages.create(
+            model=self.model,
+            max_tokens=16000,
+            system=PLANNER_PROMPT + "\nAlways respond with exactly one tool call.",
+            tools=self.tools,
+            messages=self._messages(history),
+            output_config={"effort": self.effort},
+            betas=["server-side-fallback-2026-07-01"],
+            fallbacks="default",
+        )
+        if resp.stop_reason == "refusal":
+            return Turn(role="model", raw=resp.content,
+                        tool_calls=[ToolCall(uuid.uuid4().hex, "done",
+                                             {"summary": "The model declined this task.", "success": False})])
+        calls = [ToolCall(b.id, b.name, dict(b.input)) for b in resp.content if b.type == "tool_use"]
+        return Turn(role="model", tool_calls=calls, raw=resp.content)
+
+
+# ---------------------------------------------------------------- OpenAI-compatible (OpenAI, Ollama, LM Studio…)
+
+class PlanError(RuntimeError):
+    """Only public, fixed error messages may be returned to the voice model."""
+
+
+class PlanLimitError(PlanError):
+    """ChatGPT explicitly rejected a request because its plan quota was exhausted."""
+
+
+class OpenAIBackend:
+    def __init__(self, model: str, api_key: str | None = None, base_url: str | None = None,
+                 provider: str = "openai", vision: bool = True):
+        import openai
+
+        self.name = f"{provider}:{model}"
+        self.model = model
+        self.vision = vision  # text-only models get the accessibility tree without screenshots
+        # no SDK retries: on a rate limit we'd rather fall back to another provider immediately
+        self.plan = provider == "chatgpt"
+        options = {}
+        if self.plan:
+            import re
+            import httpx2
+
+            if not (re.fullmatch(r"http://127\.0\.0\.1:[1-9][0-9]{0,4}/v1", base_url or "")
+                    and 0 < int(base_url.rsplit(":", 1)[1].split("/")[0]) <= 65535
+                    and re.fullmatch("[a-f0-9]{64}", api_key or "")):
+                raise PlanError("Local ChatGPT bridge unavailable. Restart Beta from its shortcut.")
+            options["http_client"] = httpx2.AsyncClient(trust_env=False, follow_redirects=False, timeout=50)
+        self.client = openai.AsyncOpenAI(api_key=api_key or "ollama", base_url=base_url, max_retries=0,
+                                         timeout=50 if self.plan else REQUEST_TIMEOUT, **options)
+        self.tools = [{"type": "function", "function": {
+            "name": d["name"], "description": d["description"], "parameters": json_schema(d["parameters"])}}
+            for d in PLANNER_DECLARATIONS]
+
+    def _is_guide(self, history: list[Turn]) -> bool:
+        # Each active guide turn starts with the planner's mode prefix.
+        latest = next((turn for turn in reversed(history) if turn.role == "user"), None)
+        return self.plan and latest is not None and latest.text.startswith(GUIDE_PROMPT)
+
+    def _messages(self, history: list[Turn]) -> list[dict]:
+        prompt = GUIDE_PLANNER_PROMPT if self._is_guide(history) else PLANNER_PROMPT
+        msgs: list[dict] = [{"role": "system", "content": prompt}]
+        for turn in history:
+            if turn.role == "model":
+                msgs.append(turn.raw)
+                continue
+            for c, r in turn.tool_results:
+                msgs.append({"role": "tool", "tool_call_id": c.id, "content": r})
+            if not self.vision:
+                note = "\n(You can't see screenshots: rely on the element list; don't use click_at or point_at.)"
+                msgs.append({"role": "user", "content": (turn.text or "(continue)") + note})
+                continue
+            content: list[dict] = [{"type": "text", "text": turn.text or "(continue)"}]
+            if turn.image:
+                b64 = base64.b64encode(turn.image).decode()
+                content.append({"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}})
+            msgs.append({"role": "user", "content": content})
+        return msgs
+
+    async def next_actions(self, history: list[Turn]) -> Turn:
+        try:
+            messages = await asyncio.to_thread(self._messages, history)
+            guide_names = {"highlight", "point_at", "clear_drawings", "wait_for_user", "done", "ask_user"}
+            tools = [t for t in self.tools if t["function"]["name"] in guide_names] if self._is_guide(history) else self.tools
+            model = self.model
+            if self._is_guide(history):
+                if (history[-1].lookup_only and model == "gpt-6.3-astra"
+                        and os.getenv("HALLFLAME_LOOKUP_MODEL") == "gpt-6-luna"):
+                    model = "gpt-6-luna"
+                # Guide markers already explain the step in the label. Asking
+                # for another sentence costs tokens and can contradict it.
+                tools = copy.deepcopy(tools)
+                for tool in tools:
+                    f = tool["function"]
+                    schema = f["parameters"]
+                    for field_name in ("why", "keep"):
+                        schema.get("properties", {}).pop(field_name, None)
+                    required = [p for p in schema.get("required", []) if p != "why"]
+                    if f["name"] in ("highlight", "point_at"):
+                        required.append("label")
+                    schema["required"] = required
+                log.info("Guide planner model=%s", model)
+            resp = await self.client.chat.completions.create(
+                model=model, messages=messages, tools=tools, tool_choice="required")
+        except Exception as exc:
+            if not self.plan:
+                raise
+            status = getattr(exc, "status_code", None)
+            message = {
+                401: "ChatGPT needs a new sign-in. Restart Beta and select Continue with ChatGPT.",
+                403: "ChatGPT access denied. Check plan sharing.",
+                429: "ChatGPT usage limit reached. Check Manage usage in Beta.",
+                409: "Previous action is still stopping. Try again shortly.",
+                422: "ChatGPT returned an invalid action. Nothing executed.",
+                404: "ChatGPT model unavailable. Select another model in Beta.",
+                499: "Planner stopped. No action.",
+                502: "ChatGPT bridge did not return a valid result. No action was sent.",
+                503: "Temporary ChatGPT connection failure. No action was sent. Try again shortly.",
+                504: "ChatGPT timed out. Check the connection.",
+            }.get(status, "ChatGPT planner unavailable. Check the connection and restart Beta if needed.")
+            body = getattr(exc, "body", None)
+            if isinstance(body, dict) and isinstance(body.get("error"), dict):
+                body = body["error"]
+            code = body.get("code") if isinstance(body, dict) else None
+            safe_codes = {"invalid_request", "invalid_response", "response_incomplete", "planner_http_error",
+                          "usage_limit", "planner_busy", "stream_interrupted", "network_error", "invalid_token",
+                          "sign_in_required", "sharing_not_enabled", "timeout", "cancelled"}
+            code = code if isinstance(code, str) and code in safe_codes else "unknown"
+            log.warning("ChatGPT step failed (HTTP %s, %s, code=%s)", status, type(exc).__name__, code)
+            if status == 429 or code == "usage_limit":
+                raise PlanLimitError(message) from None
+            raise PlanError(message) from None
+        msg = resp.choices[0].message
+        calls = []
+        for tc in msg.tool_calls or []:
+            try:
+                args = json.loads(tc.function.arguments or "{}")
+            except json.JSONDecodeError:
+                if self.plan:
+                    raise PlanError("Invalid action arguments. Stopped.") from None
+                args = {}
+            if self.plan and not isinstance(args, dict):
+                raise PlanError("Invalid action. Stopped.")
+            calls.append(ToolCall(tc.id, tc.function.name, args))
+        raw = {"role": "assistant", "content": msg.content or "",
+               "tool_calls": [tc.model_dump() for tc in msg.tool_calls or []]}
+        return Turn(role="model", tool_calls=calls, raw=raw)
+
+
+GROQ_URL = "https://api.groq.com/openai/v1"
+NVIDIA_URL = "https://integrate.api.nvidia.com/v1"
+OPENROUTER_URL = "https://openrouter.ai/api/v1"
+
+
+class ChainBackend:
+    """Try providers in order. When one fails (rate limit / daily cap / outage / timeout), skip it for a while
+    and continue with the next — mid-task too. A new provider can't read another's raw turns, so it gets a
+    fresh conversation: the latest screen state, which already includes the task and the progress log."""
+
+    def __init__(self, backends: list):
+        self.backends = backends
+        self._cooldown: dict[str, float] = {}
+        self._current: str | None = None
+        self._conversation = 0   # id() of the planner's history list for the current task
+        self._start = 0          # index where the current provider's part of that history begins
+        self.name = " → ".join(b.name for b in backends)
+
+    def _view(self, history: list[Turn], backend_name: str) -> list[Turn]:
+        """The part of the history this provider can read."""
+        if id(history) != self._conversation:      # a new task
+            self._conversation, self._start, self._current = id(history), 0, backend_name
+        if backend_name != self._current:          # switching provider mid-task
+            self._start = len(history) - 1
+            return _fresh(history)
+        if self._start == 0:
+            return history
+        return _fresh(history[: self._start + 1]) + history[self._start + 1:]
+
+    async def next_actions(self, history: list[Turn]) -> Turn:
+        last: Exception | None = None
+        now = time.monotonic()
+        ready = [b for b in self.backends if self._cooldown.get(b.name, 0) <= now] or self.backends[-1:]
+        for b in ready:
+            previous = (self._conversation, self._start, self._current)
+            hist = self._view(history, b.name)
+            try:
+                turn = await asyncio.wait_for(b.next_actions(hist), timeout=REQUEST_TIMEOUT + 5)
+            except Exception as exc:  # noqa: BLE001 - any provider failure → try the next one
+                last = exc
+                self._conversation, self._start, self._current = previous
+                code = getattr(exc, "status_code", None) or getattr(exc, "code", None)
+                wait = QUOTA_COOLDOWN if code == 429 else COOLDOWN
+                self._cooldown[b.name] = time.monotonic() + wait
+                log.warning("planner %s failed (%s: %s); trying the next one", b.name, type(exc).__name__,
+                            str(exc)[:120])
+                continue
+            if self._current != b.name:
+                log.info("planner now using %s", b.name)
+            self._current = b.name
+            return turn
+        raise RuntimeError(f"all planner providers failed ({last})")
+
+
+def _fresh(history: list[Turn]) -> list[Turn]:
+    last_user = next((t for t in reversed(history) if t.role == "user"), None)
+    return [Turn("user", text=last_user.text, image=last_user.image)] if last_user else []
+
+
+class QuotaReserveBackend:
+    """Only fall back on explicit ChatGPT quota rejection; never replay a tool call."""
+    plan = True
+
+    def __init__(self, primary, reserve):
+        self.primary, self.reserve = primary, reserve
+        self.client = primary.client
+        self.name = primary.name
+        self._until = 0.0
+
+    async def next_actions(self, history: list[Turn]) -> Turn:
+        # Gemini native turns cannot be sent to the ChatGPT bridge. The
+        # current turn carries the original goal, progress, and fresh screen.
+        mixed = any(t.role == "model" and t.raw is not None and
+                    not isinstance(t.raw, dict) for t in history)
+        if time.monotonic() >= self._until and not mixed:
+            try:
+                reply = await self.primary.next_actions(history)
+            except PlanLimitError:
+                self._until = time.monotonic() + QUOTA_COOLDOWN
+                log.info("ChatGPT quota reached; switching to Gemini reserve")
+            else:
+                self.name = self.primary.name
+                return reply
+        self.name = self.reserve.name
+        # Do not forward another provider's native turns or retry completed
+        # actions. The planner's normal safety gate remains authoritative.
+        return await self.reserve.next_actions(_fresh(history))
+
+    async def close(self):
+        try:
+            await self.primary.client.close()
+        finally:
+            await self.reserve.client.aio.aclose()
+
+
+def make_backend(settings) -> Backend:
+    if settings.planner_provider == "chatgpt":
+        # The short-lived local bridge secret is never an OpenAI Platform key.
+        primary = OpenAIBackend(settings.openai_model, settings.openai_api_key, settings.openai_base_url,
+                                provider="chatgpt")
+        if getattr(settings, "gemini_reserve", False):
+            # One pre-existing Gemini key and one fast model; no new
+            # credentials, paid-provider switches or quota circumvention.
+            reserve = GeminiBackend(settings.api_key, settings.planner_model, (), settings.planner_thinking,
+                                    reserve=True)
+            return QuotaReserveBackend(primary, reserve)
+        return primary
+    gemini = GeminiBackend(settings.api_key, settings.planner_model, settings.planner_fallbacks,
+                           settings.planner_thinking)
+    provider = settings.planner_provider
+    chosen = None
+    if provider == "claude":
+        chosen = ClaudeBackend(settings.claude_model, settings.anthropic_api_key or None)
+    if provider in ("openai", "ollama"):
+        base = settings.openai_base_url or ("http://localhost:11434/v1" if provider == "ollama" else None)
+        chosen = OpenAIBackend(settings.openai_model, settings.openai_api_key or None, base, provider)
+    extras = {}
+    if settings.nvidia_api_key:
+        extras["nvidia"] = OpenAIBackend(settings.nvidia_model, settings.nvidia_api_key, NVIDIA_URL, "nvidia",
+                                         vision=settings.nvidia_vision)
+    if settings.openrouter_api_key:  # free models are shared and often busy: a last resort
+        extras["openrouter"] = OpenAIBackend(settings.openrouter_model, settings.openrouter_api_key,
+                                             OPENROUTER_URL, "openrouter")
+    if settings.groq_api_key:
+        # Groq's free plan is very fast but tiny (100 requests/day, 8,000 tokens/minute ≈ 1-2 planner steps a
+        # minute), so it goes last unless chosen explicitly.
+        extras["groq"] = OpenAIBackend(settings.groq_model, settings.groq_api_key, GROQ_URL, "groq")
+    if provider in ("groq", "nvidia", "openrouter"):
+        if provider not in extras:
+            raise SystemExit(f"HALLFLAME_PLANNER={provider} needs {provider.upper()}_API_KEY in .env")
+        first = extras.pop(provider)
+        return ChainBackend([first, gemini, *extras.values()])
+    if chosen is not None:  # your provider first; Gemini (and other saved keys) step in if it fails
+        return ChainBackend([chosen, gemini, *extras.values()])
+    if provider == "auto" and extras:
+        return ChainBackend([gemini, *extras.values()])  # Gemini first; others take over when its quota runs out
+    return gemini

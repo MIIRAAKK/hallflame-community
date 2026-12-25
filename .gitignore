@@ -1,0 +1,17 @@
+.beta/
+.env
+.env.*
+!.env.example
+**/node_modules/
+**/dist/
+**/__pycache__/
+.pytest_cache/
+*.pyc
+*.log
+*.lnk
+rollback/
+*.zip
+*.exe
+**/workflows/
+**/account/
+**/island-link.bin
