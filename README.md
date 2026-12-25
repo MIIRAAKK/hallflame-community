@@ -26,7 +26,7 @@ SHA-256: `b9877facd1d5b355a1db336def7e6c11942d1989d28a2689c476d0c2171f11a7`. The
 
 **Русский:** скачай Windows ZIP, распакуй всё содержимое и запусти Hallflame.exe. При первом запуске нужен интернет, вручную Python и Node.js устанавливать не надо.
 
-The release also contains source code.
+The release also contains source code. The public control centre, memory window and default guidance are in English. Russian voice commands remain supported.
 
 ## Meet Hallflame
 
@@ -39,7 +39,7 @@ Use it when learning an unfamiliar program, navigating menus, finding an applica
 - **Hands-free conversations:** persistent listening during an active session, with mute and stop controls.
 - **Visual guidance:** highlight a visible interface element, explain what to do, and move to the next step when you say “next” or «далее».
 - **Desktop interaction:** discover installed Windows applications, click, right-click, type text, and use keyboard commands through the application's executor.
-- **Voice and text:** Russian and English commands, with original application labels preserved when appropriate.
+- **Voice and text:** English and Russian commands, with original application labels preserved when appropriate.
 - **Local memory:** save instructions or completed workflows on request; optional screen references can be saved explicitly and reviewed separately.
 - **Model selection:** Gemini Live with Puck for voice; experimental eligible Sign in with ChatGPT for complex planning, plus a configurable Gemini reserve when ChatGPT quota is exhausted.
 - **Control centre:** light fire-orange theme, separate management and settings tabs, and direct access to memory.
@@ -62,13 +62,14 @@ The memory view shows saved workflows, instructions, and optional screenshots on
 
 | Goal | Example command |
 | --- | --- |
-| Launch an installed application | “Open Blender” / «Открой Blender» |
-| Find a menu | «Покажи, где настройки Blender» |
-| Continue a guided task | “Next” / «Далее» |
-| Inspect the current screen | «Посмотри на экран» |
-| Find a track in Spotify | «Найди песню по названию и исполнителю» |
-| Teach a workflow | «Запомни название: инструкция» |
-| Reuse a saved workflow | «Выполни название» |
+| Launch an installed application | “Open Blender” |
+| Find a menu | “Show me where Preferences is in Blender” |
+| Continue a guided task | “Next” |
+| Inspect the current screen | “Look at my screen” |
+| Find a track in Spotify | “Find a song by title and artist” |
+| Teach a workflow | “Remember morning setup: open Notepad” |
+| Save an explicit screen reference | “Remember screen” |
+| Reuse a saved workflow | “Run morning setup” |
 
 Real use cases tested during development include navigating Blender menus and locating Spotify tracks. Accuracy depends on model choice, microphone quality, network latency, application accessibility, and the task. This is a preview, not a promise of perfect automation.
 
@@ -97,8 +98,8 @@ Requirements: Windows 11 x64, Python 3.14 x64, Node.js 24 LTS (with npm), a Gemi
 1. Clone or download the repository.
 2. Open PowerShell in its root and run `powershell -NoProfile -File .\setup.ps1`. The script installs dependencies into a local virtual environment and builds the bridge; it does not start listening.
 3. Run `.\.beta\venv\Scripts\pythonw.exe .\bridge\control-center.py`.
-4. Enter your own Gemini key through **Ключ Gemini**, connect ChatGPT through its official sign-in flow, select your eligible model and press **Запустить**.
-5. Press **Остановить** to end the session; turn off or mute the microphone when you prefer privacy.
+4. Enter your own Gemini key through **Gemini API key**, connect ChatGPT through its official sign-in flow, select your eligible model and press **Start**.
+5. Press **Stop** to end the session; turn off or mute the microphone when you prefer privacy.
 
 The upstream provider mode can also be started with `.\.beta\venv\Scripts\python.exe -m hallflame` after setup (configure your own provider keys). The optional Dynamic Island link requires a separately installed compatible Island UI and local pairing; no pairing secret or Island installation is included.
 
@@ -114,7 +115,7 @@ The upstream provider mode can also be started with `.\.beta\venv\Scripts\python
 
 ## Development and testing
 
-The first source preview passed **180 local Python tests** and **3 bridge test suites**; 19 desktop/live tests were excluded from the automated run. Some real Windows UI and voice flows were also checked during development. Fresh installation on every supported configuration and all installed applications cannot be guaranteed.
+The first source preview passed **181 local Python tests** and **3 bridge test suites**; 19 desktop/live tests were excluded from the automated run. Some real Windows UI and voice flows were also checked during development. Fresh installation on every supported configuration and all installed applications cannot be guaranteed.
 
 The project includes the Python application, TypeScript local bridge, tests, installation instructions and upstream license notices. Community feedback, reproducible issues and contributions are welcome.
 

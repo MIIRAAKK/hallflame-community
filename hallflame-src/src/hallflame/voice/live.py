@@ -194,8 +194,8 @@ class LiveVoice:
                 if epoch != self._epoch:
                     continue
                 if self._request_guide_next(text):
-                    self._on_status("Проверяю следующий шаг…")
-                    self._on_caption("Hallflame: Проверяю следующий шаг…")
+                    self._on_status("Checking the next step…")
+                    self._on_caption("Hallflame: Checking the next step…")
                     continue
                 if visual.requested(text):
                     await self._direct_guide(text, epoch)
@@ -274,7 +274,7 @@ class LiveVoice:
         self._hint_at = time.monotonic()
         self._caption = ""
         if self.muted or getattr(self, "_wire", None) is None:
-            self._on_caption("Подсказка: " + label)
+            self._on_caption("Hint: " + label)
             self._hint_shown = True
             return False
         # A visual must survive a delayed, missing or rejected spoken response.
@@ -304,7 +304,7 @@ class LiveVoice:
         if not self._hint_shown:
             self._hint_shown = True
             self.assistant.agent.present_hint()
-            self._on_caption("Подсказка: " + self._hint_label)
+            self._on_caption("Hint: " + self._hint_label)
             log.info("Guide visual ready_ms=%d", (now - self._hint_at)*1000)
         if dac is not None:
             log.info("Guide Puck playback_ms=%d", (dac - self._hint_at)*1000)
@@ -361,7 +361,7 @@ class LiveVoice:
             self.echo.new_reply()
             self._expect_speech=True
             await wire.send("guide_hint",lambda:wire.session.send_realtime_input(
-                text="(HALLFLAME_GUIDE_HINT: Произнеси эту подсказку на русском дословно. Названия меню оставь как написано. Никаких дополнительных слов и вызовов инструментов.)\n"+label),
+                text="(HALLFLAME_GUIDE_HINT: Read this exact hint aloud in its original language. Keep menu names as written. Do not add any words or call tools.)\n"+label),
                 valid=lambda:epoch==self._epoch and turn==self._memory_turn and revision==self._hint_id
                 and self._active_guide() and not self.muted)
 
@@ -775,7 +775,7 @@ class LiveVoice:
                 self._allow_actions=False
                 self._guide_waiting=True
             elif self._request_guide_next(words):
-                self._on_status("Проверяю следующий шаг…")
+                self._on_status("Checking the next step…")
             self._on_caption(f'You: "{words}"')
 
         data = msg.data

@@ -109,7 +109,7 @@ class Planner:
                 history.clear()
                 pending = []
                 if obs.jpeg is None:
-                    return self._finish("question for the user: Покажи нужное окно ещё раз.", False)
+                    return self._finish("question for the user: Show the intended window again.", False)
             history.append(Turn(role="user", text=text, image=obs.jpeg, tool_results=pending,
                                 lookup_only=bool(guided and step == 1 and visual.lookup_only(source))))
             if agent.mode=="guide" and len(history)>5:
@@ -144,13 +144,13 @@ class Planner:
                 return self._finish(b, False)
             t_model = time.perf_counter() - t0
             if getattr(self.backend, "name", "").startswith("gemini:") and getattr(self.backend, "plan", False):
-                agent.status("Резерв: Gemini")
+                agent.status("Fallback: Gemini")
             if guided:
                 if not await agent.guide_current():
                     stale += 1
                     log.info("Discarded outdated guide frame (%d)", stale)
                     if stale >= 3:
-                        return self._finish("question for the user: Останови экран на нужном шаге.", False)
+                        return self._finish("question for the user: Show the screen at the intended step.", False)
                     continue
                 stale = 0
                 log.info("Guide ready route=%s observe_ms=%d decide_ms=%d",

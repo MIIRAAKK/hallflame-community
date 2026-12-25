@@ -225,8 +225,8 @@ class Assistant:
             names = ", ".join(await asyncio.to_thread(self.store.names)) or "none"
             return f"no routine called '{name}'. Saved routines: {names}"
         if not wf.steps:
-            if wf.task.startswith("Справочный снимок."):
-                return "Снимок — справка, действий в нём нет."
+            if wf.task.startswith(("Справочный снимок.", "Reference screenshot.")):
+                return "This screenshot is a reference; it has no recorded actions."
             return await self.planner.run(wf.task, mode="do")
         ok, report = await replay(self.agent, wf)
         if ok:
@@ -257,41 +257,41 @@ class Assistant:
         action,name,instruction,snapshot=route
         if action=="list":
             names=await asyncio.to_thread(self.store.names)
-            await reply("Память: "+", ".join(names) if names else "Память пока пуста.")
+            await reply("Memory: "+", ".join(names) if names else "Memory is empty.")
             return
         if action=="recall":
             wf=await asyncio.to_thread(self.store.load,name)
-            await reply(("Запомнил: "+wf.name+" — "+wf.task) if wf else "Такой способ не найден.")
+            await reply(("Saved: "+wf.name+" — "+wf.task) if wf else "No matching routine found.")
             return
         if action=="run":
             if not name.strip():
-                await reply("Назови сохранённый способ.");return
+                await reply("Name a saved routine.");return
             await self._start(lambda:self._run_workflow(name),reply);return
         if self.busy or self.agent.task_running:
-            await reply("Дождись завершения текущего действия, затем скажи «запомни».");return
+            await reply("Wait for the current action to finish, then say “remember”.");return
         if instruction:
             wf=Workflow(name.strip(),instruction.strip())
         else:
             previous=self.recorder.last_success
             if previous is None:
                 if not snapshot:
-                    await reply("Сначала выполни задачу или скажи «запомни название: инструкция».");return
-                wf=Workflow(name or "Снимок экрана "+__import__("time").strftime("%H:%M:%S"),"Справочный снимок. Действия не сохранены.")
+                    await reply("Complete a task first or say “remember name: instruction”.");return
+                wf=Workflow(name or "Screen reference "+__import__("time").strftime("%H:%M:%S"),"Reference screenshot. No actions saved.")
             else:
                 wf=Workflow(name.strip() or previous.name,previous.task,list(previous.steps))
         if not safe_text(wf.to_json()):
-            await reply("Пароли и ключи в памяти не сохраняю.");return
+            await reply("I do not save passwords or keys in memory.");return
         image=None
         if snapshot:
             obs=await self.agent.observe(with_screenshot=True)
             image=obs.jpeg
             if not image:
-                await reply("Не удалось получить снимок активного окна.");return
+                await reply("Could not capture the active window.");return
         try:
             await asyncio.to_thread(self.store.save,wf,image)
         except (ValueError,OSError) as exc:
-            await reply("Не удалось сохранить память: "+str(exc));return
-        await reply("Запомнил «"+wf.name+"»"+(" со снимком." if image else ".")+" Скажи «выполни "+wf.name+"».")
+            await reply("Could not save memory: "+str(exc));return
+        await reply("Saved “"+wf.name+"”"+(" with a screenshot." if image else ".")+" Say “run "+wf.name+"”.")
 
     def _save(self, name: str) -> str:
         wf = self.recorder.last_success

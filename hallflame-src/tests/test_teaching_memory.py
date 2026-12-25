@@ -28,7 +28,7 @@ def test_memory_instruction_and_snapshot(tmp_path):
         got=[]
         async def reply(x):got.append(x)
         await a.handle("memory",{"route":teaching_request("Запомни, как работа: открой Блокнот")},reply)
-        assert "Запомнил" in got[-1]
+        assert "Saved" in got[-1]
         assert a.memory_route("открой Блокнот")==("run","работа","",False)
         assert a.memory_route("выполни неизвестное") is None
         assert a.memory_route("как открыть Блокнот?") is None
@@ -45,3 +45,11 @@ def test_coordinate_step_replanned_not_blindly_replayed():
     r.record("click_at",{"x":50,"y":50},"clicked")
     r.finish(True)
     assert r.last_success and not r.last_success.steps
+
+
+def test_english_teaching_phrases():
+    assert teaching_request("Remember morning setup: open Notepad")==("save","morning setup","open Notepad",False)
+    assert teaching_request("Remember screen")==("save","","",True)
+    assert teaching_request("Save that as work")==("save","work","",False)
+    assert teaching_request("Run morning setup")==("run","morning setup","",False)
+    assert teaching_request("Memory")==("list","","",False)

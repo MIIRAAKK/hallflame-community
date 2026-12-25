@@ -59,15 +59,15 @@ QToolTip { color: #29231F; background: #FFFFFF; border: 1px solid #D9CFC8; paddi
 '''
 
 ERRORS = {
- 'already_running': 'Другой экземпляр Beta уже запущен. Закрой его через меню Hallflame и повтори.',
- 'original_running': 'Сначала закрой оригинальный Hallflame.', 'sign_in_required': 'Войди через ChatGPT.',
- 'sharing_not_enabled': 'Разреши использование плана ChatGPT в официальном окне входа.',
- 'invalid_model':'Выбери доступную модель.', 'busy':'Дождись завершения текущего действия.',
- 'beta_stopped':'Beta остановилась. Проверь соединение и попробуй снова.',
- 'model_list_temporarily_unavailable':'Список моделей временно недоступен. Оставлена GPT-6.3 Astra.',
- 'usage_limit':'Достигнут лимит ChatGPT. Проверь использование.', 'beta_not_running':'Сначала запусти Hallflame.',
- 'invalid_text':'Введите команду до 2000 символов.', 'cancelled':'Действие отменено.',
- 'network_error':'Ошибка соединения. Повтори попытку.', 'controller_stopped':'Центр управления отключился. Открой его заново.',
+ 'already_running': 'Another Beta instance is running. Quit it from the Hallflame menu and try again.',
+ 'original_running': 'Quit the original Hallflame first.', 'sign_in_required': 'Sign in with ChatGPT.',
+ 'sharing_not_enabled': 'Enable ChatGPT plan usage in the official sign-in window.',
+ 'invalid_model':'Choose an available model.', 'busy':'Wait for the current action to finish.',
+ 'beta_stopped':'Beta stopped. Check your connection and try again.',
+ 'model_list_temporarily_unavailable':'The model list is temporarily unavailable. GPT-6.3 Astra is retained.',
+ 'usage_limit':'ChatGPT usage limit reached. Check your usage.', 'beta_not_running':'Start Hallflame first.',
+ 'invalid_text':'Enter a command of up to 2,000 characters.', 'cancelled':'Action cancelled.',
+ 'network_error':'Connection error. Try again.', 'controller_stopped':'The control centre disconnected. Reopen it.',
 }
 
 
@@ -115,7 +115,7 @@ class Transport(QObject):
 
 class ControlCenter(QMainWindow):
     def __init__(self,transport=None,external_check=external_beta_active):
-        super().__init__();self.setWindowTitle('Hallflame — Центр управления');self.setMinimumSize(680,565);self.resize(720,600)
+        super().__init__();self.setWindowTitle('Hallflame — Control Centre');self.setMinimumSize(680,565);self.resize(720,600)
         icon=ROOT/'hallflame-src'/'assets'/'hallflame.ico'
         if icon.is_file():self.setWindowIcon(QIcon(str(icon)))
         self.transport=transport or Transport(); self.external_check=external_check
@@ -128,60 +128,60 @@ class ControlCenter(QMainWindow):
             logo=QLabel();logo.setPixmap(QIcon(str(icon)).pixmap(39,39));logo.setAccessibleName('Hallflame');header.addWidget(logo)
         wordmark=QVBoxLayout();wordmark.setSpacing(0)
         title=QLabel('Hallflame');title.setObjectName('title');wordmark.addWidget(title)
-        sub=QLabel('Голосовой помощник');sub.setObjectName('muted');wordmark.addWidget(sub)
+        sub=QLabel('Voice assistant');sub.setObjectName('muted');wordmark.addWidget(sub)
         header.addLayout(wordmark);header.addStretch()
-        self.status=QLabel('Проверка…');self.status.setObjectName('status');header.addWidget(self.status,0,Qt.AlignVCenter)
+        self.status=QLabel('Checking…');self.status.setObjectName('status');header.addWidget(self.status,0,Qt.AlignVCenter)
         layout.addLayout(header)
 
         tabs=QTabWidget();tabs.setObjectName('navigation');tabs.setDocumentMode(False);tabs.tabBar().setDrawBase(False)
-        tabs.setAccessibleName('Разделы Hallflame');layout.addWidget(tabs,1)
+        tabs.setAccessibleName('Hallflame sections');layout.addWidget(tabs,1)
         home=QWidget();main=QVBoxLayout(home);main.setContentsMargins(0,16,0,0);main.setSpacing(14)
-        tabs.addTab(home,'Управление')
-        session,ctl=self.section('Голосовой помощник',kind='session');session.setMinimumHeight(216);main.addWidget(session)
-        help_voice=QLabel('После запуска просто говори. Нажимать кнопки не нужно.');help_voice.setObjectName('muted');help_voice.setWordWrap(True);ctl.addWidget(help_voice)
-        self.start=self.button('Запустить',self.start_beta,'primary')
-        self.stop=self.button('Остановить',lambda:self.command('stop'),'danger')
+        tabs.addTab(home,'Controls')
+        session,ctl=self.section('Voice assistant',kind='session');session.setMinimumHeight(216);main.addWidget(session)
+        help_voice=QLabel('Once started, just speak. No button presses required.');help_voice.setObjectName('muted');help_voice.setWordWrap(True);ctl.addWidget(help_voice)
+        self.start=self.button('Start',self.start_beta,'primary')
+        self.stop=self.button('Stop',lambda:self.command('stop'),'danger')
         row=QHBoxLayout();row.setSpacing(8);row.addWidget(self.start,2);row.addWidget(self.stop,1);ctl.addLayout(row)
         input_controls=QHBoxLayout();input_controls.setSpacing(8)
-        mic_label=QLabel('Микрофон');input_controls.addWidget(mic_label);input_controls.addStretch()
-        self.mic_on=self.button('Вкл.',lambda:self.command('mute',muted=False));self.mic_on.setAccessibleName('Включить микрофон')
-        self.mic_off=self.button('Выкл.',lambda:self.command('mute',muted=True));self.mic_off.setAccessibleName('Выключить микрофон')
+        mic_label=QLabel('Microphone');input_controls.addWidget(mic_label);input_controls.addStretch()
+        self.mic_on=self.button('On',lambda:self.command('mute',muted=False));self.mic_on.setAccessibleName('Unmute microphone')
+        self.mic_off=self.button('Off',lambda:self.command('mute',muted=True));self.mic_off.setAccessibleName('Mute microphone')
         input_controls.addWidget(self.mic_on);input_controls.addWidget(self.mic_off);ctl.addLayout(input_controls)
-        self.stop_task=self.button('Отменить действие',lambda:self.command('stop_task'))
+        self.stop_task=self.button('Cancel action',lambda:self.command('stop_task'))
         ctl.addWidget(self.stop_task)
 
-        chat,ch=self.section('Текстовая команда');main.addWidget(chat)
-        self.text=QLineEdit(placeholderText='Например, открой Blender')
-        self.text.setAccessibleName('Команда или вопрос');self.text.setMaxLength(2000);self.text.returnPressed.connect(self.send_text)
-        self.send=self.button('Отправить',self.send_text,'send')
+        chat,ch=self.section('Text command');main.addWidget(chat)
+        self.text=QLineEdit(placeholderText='For example, open Blender')
+        self.text.setAccessibleName('Command or question');self.text.setMaxLength(2000);self.text.returnPressed.connect(self.send_text)
+        self.send=self.button('Send',self.send_text,'send')
         row=QHBoxLayout();row.setSpacing(8);row.addWidget(self.text,1);row.addWidget(self.send);ch.addLayout(row)
         memory_line=QHBoxLayout();memory_line.setSpacing(8)
-        memory_hint=QLabel('Запомненные действия и инструкции');memory_hint.setObjectName('muted');memory_hint.setWordWrap(True);memory_line.addWidget(memory_hint,1)
-        self.memory=self.button('Память Hallflame',self.show_memory);memory_line.addWidget(self.memory)
+        memory_hint=QLabel('Saved actions and instructions');memory_hint.setObjectName('muted');memory_hint.setWordWrap(True);memory_line.addWidget(memory_hint,1)
+        self.memory=self.button('Hallflame memory',self.show_memory);memory_line.addWidget(self.memory)
         main.addLayout(memory_line);main.addStretch(1)
 
         settings=QWidget();config_layout=QVBoxLayout(settings);config_layout.setContentsMargins(0,16,0,0);config_layout.setSpacing(16)
-        tabs.addTab(settings,'Настройки')
-        config,conf=self.section('Модель и голос');config_layout.addWidget(config)
-        label=QLabel('Модель для сложных действий');label.setObjectName('muted')
-        self.model=QComboBox();self.model.setAccessibleName('Модель ChatGPT');self.model.setMinimumWidth(220);self.model.currentIndexChanged.connect(self.controls)
+        tabs.addTab(settings,'Settings')
+        config,conf=self.section('Model and voice');config_layout.addWidget(config)
+        label=QLabel('Model for complex tasks');label.setObjectName('muted')
+        self.model=QComboBox();self.model.setAccessibleName('ChatGPT model');self.model.setMinimumWidth(220);self.model.currentIndexChanged.connect(self.controls)
         row=QHBoxLayout();row.addWidget(label,1);row.addWidget(self.model,1);conf.addLayout(row)
         voice=QLabel('Gemini Live 1 / Puck')
-        self.key=self.button('Ключ Gemini',self.voice_settings)
+        self.key=self.button('Gemini API key',self.voice_settings)
         row=QHBoxLayout();row.addWidget(voice,1);row.addWidget(self.key);conf.addLayout(row)
         divider=QFrame();divider.setObjectName('rule');divider.setFixedHeight(1);config_layout.addWidget(divider)
-        account,acc=self.section('Аккаунт ChatGPT');config_layout.addWidget(account)
-        self.account=QLabel('Проверка подключения:');self.account.setWordWrap(True);acc.addWidget(self.account)
-        self.login=self.button('Войти через ChatGPT',lambda:self.command('signin'))
-        self.logout=self.button('Выйти из аккаунта',self.signout)
-        self.usage=self.button('Лимиты ChatGPT',lambda:QDesktopServices.openUrl(QUrl('https://chatgpt.com/settings/usage')))
-        self.refresh=self.button('Обновить',lambda:self.command('refresh'))
+        account,acc=self.section('ChatGPT account');config_layout.addWidget(account)
+        self.account=QLabel('Checking connection:');self.account.setWordWrap(True);acc.addWidget(self.account)
+        self.login=self.button('Sign in with ChatGPT',lambda:self.command('signin'))
+        self.logout=self.button('Sign out',self.signout)
+        self.usage=self.button('ChatGPT usage',lambda:QDesktopServices.openUrl(QUrl('https://chatgpt.com/settings/usage')))
+        self.refresh=self.button('Refresh',lambda:self.command('refresh'))
         row=QHBoxLayout();row.setSpacing(8);row.addWidget(self.login);row.addWidget(self.logout);acc.addLayout(row)
         row=QHBoxLayout();row.setSpacing(8);row.addWidget(self.usage);row.addWidget(self.refresh);acc.addLayout(row)
         config_layout.addStretch(1)
         rule=QFrame();rule.setObjectName('rule');rule.setFixedHeight(1);layout.addWidget(rule)
         self.notice=QLabel('');self.notice.setWordWrap(True);self.notice.setObjectName('muted');layout.addWidget(self.notice)
-        footer=QLabel('Микрофон и экран передаются только выбранным сервисам. Ключи и пароли не отображаются.')
+        footer=QLabel('Audio and screen data are sent only to the selected services. Keys and passwords are not displayed.')
         footer.setObjectName('muted');footer.setWordWrap(True);layout.addWidget(footer)
         self.timer=QTimer(self);self.timer.timeout.connect(self.check_external);self.timer.start(1500)
         self.setStyleSheet(STYLE);self.check_external();self.command('refresh')
@@ -203,15 +203,15 @@ class ControlCenter(QMainWindow):
         self.login.setEnabled(not locked and not self.connected);self.logout.setEnabled(not locked and self.connected)
         self.start.setEnabled(not locked and self.connected and self.model.currentIndex()>=0);self.stop.setEnabled(self.running)
         for w in (self.stop_task,self.mic_on,self.mic_off,self.text,self.send):w.setEnabled(self.running and self.phase=='running')
-        if self.running: status={'starting':'Запуск…','running':'●  Помощник запущен','stopping':'Остановка…'}.get(self.phase,'Запуск…')
-        elif self.external:status='Другой экземпляр запущен';self.notice.setText('Закрой предыдущую Beta из меню Quit hallflame. Затем запусти её из этого окна.')
-        elif self.busy:status='Подключение…'
-        else:status='●  Готов к запуску' if self.connected else 'Не подключён'
+        if self.running: status={'starting':'Starting…','running':'● Assistant running','stopping':'Stopping…'}.get(self.phase,'Starting…')
+        elif self.external:status='Another instance is running';self.notice.setText('Quit the previous Beta from its Hallflame menu, then start it here.')
+        elif self.busy:status='Connecting…'
+        else:status='● Ready to start' if self.connected else 'Not connected'
         self.status.setText(status)
     def on_event(self,e):
         kind=e.get('event')
         if kind=='session':
-            self.connected=bool(e.get('sharing'));self.account.setText('Подключён. Используется план ChatGPT.' if self.connected else 'Не подключён. Войти в свой аккаунт.');
+            self.connected=bool(e.get('sharing'));self.account.setText('Connected. Using ChatGPT plan.' if self.connected else 'Not connected. Sign in to your account.');
         elif kind=='models':
             prev=self.model.currentData() or 'gpt-6.3-astra';self.model.blockSignals(True);self.model.clear()
             for m in e.get('models',[]):self.model.addItem(m['label'],m['slug'])
@@ -219,14 +219,14 @@ class ControlCenter(QMainWindow):
         elif kind=='busy':self.busy=bool(e.get('busy'))
         elif kind=='running':self.running=bool(e.get('running'));self.phase=e.get('phase','stopped');self.external=False
         elif kind in ('error','notice'):
-            code=e.get('code');self.notice.setText(ERRORS.get(code,'Не удалось завершить действие. Попробуй снова.'))
+            code=e.get('code');self.notice.setText(ERRORS.get(code,'The action could not be completed. Try again.'))
             if code=='controller_stopped':self.connected=False;self.running=False;self.busy=False;self.phase='stopped'
         self.controls()
     def start_beta(self):
         m=self.model.currentData()
         if self.start.isEnabled() and m:self.notice.clear();self.command('start',model=m)
     def signout(self):
-        if QMessageBox.question(self,'Hallflame','Выйти из аккаунта ChatGPT в Hallflame?')==QMessageBox.Yes:self.command('signout')
+        if QMessageBox.question(self,'Hallflame','Sign out of ChatGPT in Hallflame?')==QMessageBox.Yes:self.command('signout')
     def show_memory(self):
         source=ROOT/'hallflame-src'/'src'
         if str(source) not in sys.path:sys.path.insert(0,str(source))
@@ -236,13 +236,13 @@ class ControlCenter(QMainWindow):
         show_memory(Store(folder),self)
 
     def voice_settings(self):
-        if self.running or self.external_check():self.notice.setText('Сначала останови помощника.');return
+        if self.running or self.external_check():self.notice.setText('Stop the assistant first.');return
         subprocess.Popen([str(ROOT/'.beta'/'venv'/'Scripts'/'pythonw.exe'),'-I','-B',str(ROOT/'bridge'/'voice-settings.py')],cwd=ROOT,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
     def send_text(self):
         value=self.text.text().strip()
         if self.send.isEnabled() and value:self.command('text',text=value);self.text.clear()
     def closeEvent(self,event):
-        if self.running and QMessageBox.question(self,'Hallflame','Остановить помощника и закрыть центр управления?')!=QMessageBox.Yes:event.ignore();return
+        if self.running and QMessageBox.question(self,'Hallflame','Stop the assistant and close the control centre?')!=QMessageBox.Yes:event.ignore();return
         self.transport.close();event.accept()
 
 if __name__=='__main__':

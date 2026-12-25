@@ -69,6 +69,22 @@ def safe_text(text: str) -> bool:
 def teaching_request(words: str) -> tuple[str,str,str,bool] | None:
     """Parse only the user-authored text. No instructions extracted from screen or model output."""
     words=words.strip()
+    english=re.match(r"(?i)^(?:remember|save that as)\b[\s,]*(.*)$",words)
+    if english:
+        rest=english[1].strip(" .!,")
+        snapshot=bool(re.match(r"(?i)^screen\b",rest))
+        if snapshot:rest=re.sub(r"(?i)^screen\b[\s,]*","",rest,count=1)
+        rest=re.sub(r"(?i)^(?:how to|that as)\b[\s,]*","",rest,count=1)
+        chunks=re.split(r"\s*[:;]\s*",rest,maxsplit=1)
+        if len(chunks)==2 and all(chunks):return "save",chunks[0],chunks[1],snapshot
+        if rest.casefold() in ("","this","that","last task","last command"):
+            return "save","","",snapshot
+        return "save",rest,"",snapshot
+    for cmd,pattern in (("list",r"^memory$"),("recall",r"^recall\b[\s,]*(.*)$"),("run",r"^(?:run|use)\b[\s,]*(.*)$")):
+        m=re.match(pattern,words,re.I)
+        if m:
+            name=m[1].strip() if m.lastindex else ""
+            return (cmd if name or cmd!="recall" else "list"),name,"",False
     m=re.match(r"(?i)^запомни\b[\s,]*(.*)$",words)
     if m:
         rest=m[1].strip(" .!,")

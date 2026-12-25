@@ -432,9 +432,9 @@ class Overlay(QWidget):
         low = text.lower()
         if any(low.startswith(w) or w in low[:24] for w in self.SHOW_STATUS):
             visible = text
-            for prefix, translated in (("question for the user:", "Вопрос:"), ("couldn't finish", "Не удалось"),
-                                       ("failed:", "Не получилось:"), ("error:", "Ошибка:"),
-                                       ("reconnecting:", "Переподключаюсь:"), ("stopped", "Остановлено")):
+            for prefix, translated in (("question for the user:", "Question:"), ("couldn't finish", "Couldn't finish"),
+                                       ("failed:", "Failed:"), ("error:", "Error:"),
+                                       ("reconnecting:", "Reconnecting:"), ("stopped", "Stopped")):
                 if low.startswith(prefix):
                     visible = translated + text[len(prefix):]
                     break
@@ -704,7 +704,7 @@ class Overlay(QWidget):
                            " QMenu::item:selected { background: #f4f4f5; }")
         menu.addAction("Type a command", self._toggle_input)
         if self._on_memory is not None:
-            menu.addAction("Память Hallflame", lambda: QTimer.singleShot(0,self._on_memory))
+            menu.addAction("Hallflame memory", lambda: QTimer.singleShot(0,self._on_memory))
         key_action = menu.addAction("API keys and model...") if self._on_change_key is not None else None
         menu.addAction("Move back to the top", lambda: (setattr(self, "_anchored", True), self._reanchor()))
         menu.addSeparator()

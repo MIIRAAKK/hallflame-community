@@ -177,7 +177,7 @@ async def locate(words, snap, jpeg):
         if not found:
             return None
         name, pos = found
-        label = "Нажми " + name
+        label = ("Нажми " if re.search(r"[а-яё]", words, re.I) else "Click ") + name
     else:
         pos = _unique(items, target)
         label = f"Вот {kind} «{target}»."
