@@ -1,46 +1,132 @@
+<img src="hallflame-src/assets/hallflame.png" alt="Hallflame flame icon" width="72" align="left">
+
 # Hallflame Community
 
-**Hands-free voice and screen assistant for Windows 11.** Community adaptation of [Hallflame by Roy](https://github.com/royprateek88-hash/hallflame) (v0.2.0), with a redesigned control centre, Russian-language guidance and an experimental ChatGPT planner. Not affiliated with OpenAI, Google, Spotify or Blender.
+**Hands-free AI voice and screen assistant for Windows.** Speak naturally, get context-aware on-screen guidance, and automate routine desktop actions without repeatedly pressing a microphone button.
 
-[Русский](#русский) · [Install](#install) · [Privacy and limits](#privacy-and-limits) · [Voluntary support](#voluntary-support--добровольная-поддержка)
+Community adaptation of [Hallflame by Roy](https://github.com/royprateek88-hash/hallflame) (v0.2.0). Free personal noncommercial project, not affiliated with OpenAI, Google, Spotify or Blender.
 
-## What it does
+[Download / Скачать](#download) · [Screenshots](#screenshots) · [Русский](#русский) · [Privacy](#privacy-and-safety) · [Support](#voluntary-support--добровольная-поддержка)
 
-- A small floating flame stays available while you work; start a listening session once, then speak naturally.
-- Screen-aware guidance: highlights visible controls and speaks the same next step. Say “next” or “далее” to continue.
-- Voice and text commands; Windows application discovery, left/right clicks and keyboard control.
-- Local teaching memory: explicitly save workflows and optionally screen references; review them from the control centre.
-- White-and-fire-orange interface with separate controls and settings.
-- Gemini Live voice (Puck); optional eligible Sign in with ChatGPT account for complex planning, and configurable Gemini quota fallback.
-- Tested use cases include navigating Blender menus and locating Spotify tracks. Accuracy depends on the active application, accessibility, network and model.
+[![Windows 11 x64](https://img.shields.io/badge/Windows%2011-x64-B94316?logo=windows)](https://github.com/MIIRAAKK/hallflame-community/releases)
+[![Source preview](https://img.shields.io/badge/release-source%20preview-F2E3D8)](https://github.com/MIIRAAKK/hallflame-community/releases)
+[![GitHub stars](https://img.shields.io/github/stars/MIIRAAKK/hallflame-community?style=flat)](https://github.com/MIIRAAKK/hallflame-community/stargazers)
 
-## Install
+## Download
 
-Source preview for Windows 11 x64. You need Python 3.14 x64, Node.js 24 LTS (with npm), a Gemini API key, and an eligible ChatGPT plan if using the experimental ChatGPT planner. Providers' availability, fees and usage limits apply. No bundled account or unlimited quota.
+**Windows 11 x64 — [releases](https://github.com/MIIRAAKK/hallflame-community/releases/tag/v0.2.0-community.1).** The project is free to download. Cloud model providers have their own account requirements, fees and quotas.
 
-1. Clone or download this repository.
+The release page contains the source archive. See the release notes for available Windows packages and exact installation steps.
+
+## Meet Hallflame
+
+Hallflame is designed for moments when switching between a chat window and an application interrupts your work. The small floating flame stays available while you work. Start a session once, then speak naturally: the assistant can observe the current screen, identify controls and guide you through the next step.
+
+Use it when learning an unfamiliar program, navigating menus, finding an application by name, or organizing a routine into reusable instructions.
+
+### Screen-aware voice guidance
+
+- **Hands-free conversations:** persistent listening during an active session, with mute and stop controls.
+- **Visual guidance:** highlight a visible interface element, explain what to do, and move to the next step when you say “next” or «далее».
+- **Desktop interaction:** discover installed Windows applications, click, right-click, type text, and use keyboard commands through the application's executor.
+- **Voice and text:** Russian and English commands, with original application labels preserved when appropriate.
+- **Local memory:** save instructions or completed workflows on request; optional screen references can be saved explicitly and reviewed separately.
+- **Model selection:** Gemini Live with Puck for voice; experimental eligible Sign in with ChatGPT for complex planning, plus a configurable Gemini reserve when ChatGPT quota is exhausted.
+- **Control centre:** light fire-orange theme, separate management and settings tabs, and direct access to memory.
+
+## Screenshots
+
+These are genuine Hallflame UI renders from an empty test profile (no personal account, history or API keys).
+
+| Control centre | Settings |
+| --- | --- |
+| ![Hallflame voice and text control centre](docs/screenshots/control-center.png) | ![Hallflame account and Gemini settings](docs/screenshots/settings.png) |
+
+### Local memory
+
+![Hallflame memory window in a fresh profile](docs/screenshots/memory.png)
+
+The memory view shows saved workflows, instructions, and optional screenshots once you have saved them. You decide what to remember; the demo profile is intentionally empty.
+
+## Try asking
+
+| Goal | Example command |
+| --- | --- |
+| Launch an installed application | “Open Blender” / «Открой Blender» |
+| Find a menu | «Покажи, где настройки Blender» |
+| Continue a guided task | “Next” / «Далее» |
+| Inspect the current screen | «Посмотри на экран» |
+| Find a track in Spotify | «Найди песню по названию и исполнителю» |
+| Teach a workflow | «Запомни название: инструкция» |
+| Reuse a saved workflow | «Выполни название» |
+
+Real use cases tested during development include navigating Blender menus and locating Spotify tracks. Accuracy depends on model choice, microphone quality, network latency, application accessibility, and the task. This is a preview, not a promise of perfect automation.
+
+## How it works
+
+```text
+Voice / text command
+          |
+    Gemini Live voice  <----  current screen feed
+          |
+     Task planner
+          |
+   visible controls / OCR / Windows UI
+          |
+   guidance + bounded desktop actions
+          |
+   explicit local workflow memory
+```
+
+The optional ChatGPT planner uses the official local Sign in with ChatGPT integration for eligible plans. The bridge binds to loopback; a short-lived secret is passed directly to the child process. The system can switch to Gemini reserve if the user enabled it and ChatGPT quota is exhausted, without intentionally replaying completed actions.
+
+## Installation from source
+
+Requirements: Windows 11 x64, Python 3.14 x64, Node.js 24 LTS (with npm), a Gemini API key, and an eligible ChatGPT plan for the experimental ChatGPT planner.
+
+1. Clone or download the repository.
 2. Open PowerShell in its root and run `powershell -NoProfile -File .\setup.ps1`. The script installs dependencies into a local virtual environment and builds the bridge; it does not start listening.
 3. Run `.\.beta\venv\Scripts\pythonw.exe .\bridge\control-center.py`.
-4. Enter your own Gemini key through **Ключ Gemini**, connect ChatGPT through its official sign-in flow, select your eligible model and press **Запустить**. Say a command in Russian or English.
-5. Press **Остановить** to end the session; turn off the microphone for privacy.
+4. Enter your own Gemini key through **Ключ Gemini**, connect ChatGPT through its official sign-in flow, select your eligible model and press **Запустить**.
+5. Press **Остановить** to end the session; turn off or mute the microphone when you prefer privacy.
 
-The upstream provider mode can also be started with `.\.beta\venv\Scripts\python.exe -m hallflame` after setup (configure your own provider keys). The optional Dynamic Island link requires a separately installed compatible Island UI and local pairing; the public source does not bundle it or any pairing secret.
+The upstream provider mode can also be started with `.\.beta\venv\Scripts\python.exe -m hallflame` after setup (configure your own provider keys). The optional Dynamic Island link requires a separately installed compatible Island UI and local pairing; no pairing secret or Island installation is included.
 
-## Privacy and limits
+## Privacy and safety
 
-Screen/audio may be sent to the configured cloud providers while a session is active. The app is not fully local and does not guarantee every desktop action. Stop or mute it before opening sensitive material. Saved workflows and optional screenshots are stored locally. ChatGPT account credentials are held by the local bridge and protected by Windows DPAPI; the bridge binds to loopback. Gemini credentials are saved in the local per-user configuration. Do not share your configuration, credentials or logs. Review consequential actions before approval. Not intended for safety-critical tasks or competitive game automation. This is a source preview; setup has not yet been verified on an unrelated clean PC.
+- Screen and audio data can be sent to selected cloud providers during an active session. Hallflame is not fully local.
+- Stop or mute Hallflame before using sensitive information or opening a confidential window. Review consequential actions and keep the normal security approval safeguards enabled.
+- Saved workflows and optional screenshots are stored locally; they are not included in the repository.
+- ChatGPT account credentials are held by the local bridge and protected by Windows DPAPI. Gemini credentials are saved in the local per-user configuration.
+- Never share your configuration files, keys, passwords, logs, or personal screenshots.
+- Model accounts and provider terms apply. No bundled account, unlimited quota, or quota bypass.
+- Do not use the project for safety-critical tasks or competitive game automation. Keep antivirus protection enabled.
+
+## Development and testing
+
+The first source preview passed **180 local Python tests** and **3 bridge test suites**; 19 desktop/live tests were excluded from the automated run. Some real Windows UI and voice flows were also checked during development. Fresh installation on every supported configuration and all installed applications cannot be guaranteed.
+
+The project includes the Python application, TypeScript local bridge, tests, installation instructions and upstream license notices. Community feedback, reproducible issues and contributions are welcome.
+
+## Русский
+
+Hallflame Community — голосовой помощник для Windows, который видит экран, может объяснить, куда нажать, и выполнить некоторые команды за тебя. Небольшой огонёк не мешает работать в Blender, браузере и других приложениях.
+
+**Что отличает эту сборку:**
+
+- привычный огонёк и постоянное прослушивание после запуска;
+- русские голосовые подсказки, выделение нужных элементов на экране;
+- текстовое управление и запуск установленных программ;
+- память успешно выполненных действий с отдельным окном просмотра;
+- бело-огненный центр управления;
+- экспериментальный вход через ChatGPT для сложных действий и Gemini Live для голоса;
+- резервный Gemini-режим при исчерпании лимита, если пользователь его включил.
+
+Для загрузки открой [Releases](https://github.com/MIIRAAKK/hallflame-community/releases/tag/v0.2.0-community.1). Инструкции также доступны выше. Для облачных моделей необходимы собственные ключи/аккаунты. Проект не является официальным приложением OpenAI или Google.
 
 ## License and credits
 
 The original Hallflame and its Python modifications retain the MIT license at `hallflame-src/LICENSE`. The modified Sign-in with ChatGPT DevKit in `bridge/src` is subject to the separate **noncommercial** license in `bridge/LICENSE`; preserve its notices. See `bridge/THIRD_PARTY_NOTICES.md` and the CMU pronunciation dictionary license. This repository is a personal, noncommercial community project, not the upstream official release.
-
-## Русский
-
-Hallflame Community — голосовой помощник для Windows, который видит экран, объясняет следующие шаги и выполняет пользовательские команды. Поддерживает русский язык, плавающий огонёк, постоянное прослушивание после запуска, подсказки на экране, память действий, запуск приложений и текстовые команды.
-
-Для установки нужны Python 3.14, Node.js 24, собственный ключ Gemini и подходящий аккаунт ChatGPT (для режима ChatGPT). Запусти `setup.ps1`, затем `.\.beta\venv\Scripts\pythonw.exe .\bridge\control-center.py`. Введи ключ и войди через официальный экран авторизации. На главной вкладке можно запустить и остановить помощника; модель, голос и аккаунт находятся в настройках.
-
-Проект предназначен для личного некоммерческого использования. Лимиты моделей не обходятся. Экран и звук могут передаваться выбранным провайдерам; выключай помощника при работе с чувствительными данными.
 
 ## Voluntary support / Добровольная поддержка
 
@@ -59,3 +145,5 @@ Check the exact token, network, recipient's deposit requirements and network fee
 ## Contributing
 
 Issues and reproducible reports are welcome. Never publish API keys, screenshots containing personal information, or logs with credentials. Include OS version, provider, steps to reproduce and expected behavior.
+
+[Report an issue](https://github.com/MIIRAAKK/hallflame-community/issues) · [Browse releases](https://github.com/MIIRAAKK/hallflame-community/releases)
