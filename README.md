@@ -9,14 +9,24 @@ Community adaptation of [Hallflame by Roy](https://github.com/royprateek88-hash/
 [Download / Скачать](#download) · [Screenshots](#screenshots) · [Русский](#русский) · [Privacy](#privacy-and-safety) · [Support](#voluntary-support--добровольная-поддержка)
 
 [![Windows 11 x64](https://img.shields.io/badge/Windows%2011-x64-B94316?logo=windows)](https://github.com/MIIRAAKK/hallflame-community/releases)
-[![Source preview](https://img.shields.io/badge/release-source%20preview-F2E3D8)](https://github.com/MIIRAAKK/hallflame-community/releases)
+[![Source preview](https://img.shields.io/badge/release-Windows%20preview-F2E3D8)](https://github.com/MIIRAAKK/hallflame-community/releases)
 [![GitHub stars](https://img.shields.io/github/stars/MIIRAAKK/hallflame-community?style=flat)](https://github.com/MIIRAAKK/hallflame-community/stargazers)
 
 ## Download
 
 **Windows 11 x64 — [releases](https://github.com/MIIRAAKK/hallflame-community/releases/tag/v0.2.0-community.1).** The project is free to download. Cloud model providers have their own account requirements, fees and quotas.
 
-The release page contains the source archive. See the release notes for available Windows packages and exact installation steps.
+**[Download Hallflame-Community-Windows-x64.zip (61 MiB)](https://github.com/MIIRAAKK/hallflame-community/releases/download/v0.2.0-community.1/Hallflame-Community-Windows-x64.zip)**
+
+1. Extract the entire ZIP into a folder.
+2. Double-click `Hallflame.exe`. Python and Node.js are included; the first launch installs public dependencies from PyPI/npm and requires internet.
+3. Set up your own Gemini key and eligible ChatGPT sign-in in Settings.
+
+SHA-256: `b9877facd1d5b355a1db336def7e6c11942d1989d28a2689c476d0c2171f11a7`. The archive passed Kaspersky scanning (5,188 objects, zero detections), bundled runtime/GUI/bridge checks passed; a clean remote PyPI download timed out on the test connection. Retry the first setup if needed. The launcher is unsigned, and this is a preview. Do not bypass security warnings.
+
+**Русский:** скачай Windows ZIP, распакуй всё содержимое и запусти Hallflame.exe. При первом запуске нужен интернет, вручную Python и Node.js устанавливать не надо.
+
+The release also contains source code.
 
 ## Meet Hallflame
 

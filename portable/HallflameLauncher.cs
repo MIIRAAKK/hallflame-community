@@ -39,12 +39,13 @@ class Launcher : Form {
    if(!File.Exists(Python)||!File.Exists(Node)) throw new Exception("Extract the entire ZIP before starting Hallflame.");
    if(!File.Exists(Marker)){
     Append("First launch installs public dependencies from PyPI and npm. Internet required. No account data is downloaded.");
-    await Run(Python,"-I -m pip install --disable-pip-version-check --index-url https://pypi.org/simple -r "+Quote(Path.Combine(root,"portable-requirements.txt")),root);
+    await Run(Python,"-I -m pip install --disable-pip-version-check --index-url https://pypi.org/simple --timeout 60 --retries 4 --upgrade --target "+Quote(Path.Combine(root,".beta","island-libs"))+" -r "+Quote(Path.Combine(root,"portable-requirements.txt")),root);
     string bridge=Path.Combine(root,"bridge");
     string npm=Path.Combine(root,"node-v24.24.0-win-x64","node_modules","npm","bin","npm-cli.js");
     if(!File.Exists(npm))throw new Exception("Node npm runtime missing.");
     await Run(Node,Quote(npm)+" ci --ignore-scripts --registry=https://registry.npmjs.org/",bridge);
     await Run(Node,Quote(Path.Combine(bridge,"node_modules","typescript","bin","tsc"))+" -p tsconfig.json",bridge);
+    await Run(Python,"-I -B -c "+Quote("import PySide6.QtWidgets, google.genai, numpy, sounddevice, openai, anyascii, rapidfuzz, websockets"),root);
     File.WriteAllText(Marker,"ready");
    }
    heading.Text="Starting Hallflame";

@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QFrame, QGridLayout, QHB
     QLabel, QLineEdit, QMainWindow, QMessageBox, QPushButton, QTabWidget, QVBoxLayout, QWidget)
 
 ROOT = Path(__file__).resolve().parents[1]
-NODE = shutil.which('node.exe') or (ROOT / 'node-v24.24.0-win-x64' / 'node.exe')
+NODE = (ROOT / 'node-v24.24.0-win-x64' / 'node.exe') if (ROOT / 'node-v24.24.0-win-x64' / 'node.exe').is_file() else shutil.which('node.exe')
 STYLE = '''
 QWidget { color: #29231F; font: 13px "Segoe UI"; }
 QMainWindow, QWidget#surface, QMessageBox { background: #FFFFFF; }
